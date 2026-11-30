@@ -4,7 +4,7 @@ const octx = overlay.getContext('2d');
 const grab = document.createElement('canvas');
 const gctx = grab.getContext('2d');
 
-const FOCAL = 0.83;   // approx focal length as a fraction of frame width (typical phone camera)
+const FOCAL = 0.83;
 const REAL_H = {person:1.7, chair:0.9, couch:0.9, bed:0.6, 'dining table':0.75, car:1.5, truck:3, bus:3,
   motorcycle:1.1, bicycle:1.0, dog:0.5, cat:0.3, tv:0.6, laptop:0.25, bottle:0.25, cup:0.12,
   'potted plant':0.5, backpack:0.45, 'traffic light':3, 'stop sign':2.1, 'fire hydrant':0.8};
@@ -31,7 +31,7 @@ function addChat(who, text){
   $('chat').appendChild(d); $('chat').scrollTop=1e9;
 }
 
-/* ---------- Speech out (Indian voice, adjustable speed) ---------- */
+/* ---------- Speech out ---------- */
 function voiceFor(lang){
   const vs=speechSynthesis.getVoices();
   return vs.find(v=>v.lang===lang) || vs.find(v=>v.lang.startsWith(lang.slice(0,2))) || null;
@@ -50,7 +50,7 @@ function say(text){
   speechSynthesis.speak(u);
 }
 
-/* ---------- Speech in (mic) ---------- */
+/* ---------- Speech in ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function setupRecognizer(){
   if(!SR){ say('Is browser mein voice support nahi hai. Chrome use karo.'); return; }
@@ -107,7 +107,7 @@ async function handleCommand(raw, source){
 /* ---------- Start / stop ---------- */
 async function loadModels(){
   setStatus('Loading AI...');
-  coco=await cocoSsd.load({base:'lite_mobilenet_v2'});
+  coco=await cocoSsd.load({base:'mobilenet_v2'});
   mnet=await mobilenet.load({version:2, alpha:1.0});
   try{ dataset=await (await fetch('dataset/manifest.json')).json(); }catch(_){ dataset=[]; }
   refs=[];
@@ -151,20 +151,20 @@ function stopAll(){
   say('Jarvis band ho gaya. Mic abhi bhi sun raha hai.');
 }
 
-/* ---------- Detection loop: boxes, names, distance, alerts ---------- */
+/* ---------- Detection loop ---------- */
 async function loop(){
   if(!running) return;
   const src=currentSource();
   if(src && sizeOf(src).w){
     try{
-      const conf=Math.max(0.2, (+$('conf').value)/100);
-      const preds=await coco.detect(src, 20);
+      const conf=Math.max(0.15, (+$('conf').value)/100);
+      const preds=await coco.detect(src, 30);
       const objs=preds.filter(p=>p.score>=conf).map(p=>analyse(p, src));
       lastObjs=objs;
-      enrichNames(objs, src);          // names from your dataset (runs in background)
+      enrichNames(objs, src);
       draw(objs, src);
       alertFront(objs);
-      checkWall(objs, src);            // wall / obstacle under the limit
+      checkWall(objs, src);
     }catch(e){ console.warn(e); }
   }
   setTimeout(loop, 80);
@@ -228,6 +228,25 @@ function alertFront(objs){
   const urgent=o.dist<1.5?'Savdhaan! ':'';
   say(`${urgent}${o.label||o.name} aage hai, ${o.dist} meter door, ${o.state}.`);
 }
+
+// Rough wall detector: a flat, low-texture surface filling the centre of the view.
+function estimateWall(src){
+  const {w,h}=sizeOf(src);
+  const cw=160, ch=Math.max(1,Math.round(160*h/w));
+  const c=document.createElement('canvas'); c.width=cw; c.height=ch;
+  const cx=c.getContext('2d',{willReadFrequently:true});
+  cx.drawImage(src,0,0,cw,ch);
+  const d=cx.getImageData(0,0,cw,ch).data;
+  const g=(x,y)=>{ const i=(y*cw+x)*4; return (d[i]+d[i+1]+d[i+2])/3; };
+  let diff=0, n=0;
+  for(let y=Math.round(ch*0.3); y<Math.round(ch*0.8); y++){
+    for(let x=Math.round(cw*0.25); x<Math.round(cw*0.75)-1; x++){
+      diff+=Math.abs(g(x,y)-g(x+1,y)); n++;
+    }
+  }
+  const texture=diff/Math.max(n,1);
+  return texture<12 ? 0.9 : null;   // flat surface: treated as a close wall (rough)
+}
 async function checkWall(objs, src){
   const now=Date.now();
   if(speaking || (cooldown.wall && now-cooldown.wall<3000)) return;
@@ -238,9 +257,13 @@ async function checkWall(objs, src){
     lastWallCheck=now;
     try{ const cm=parseFloat(await (await fetch(url,{cache:'no-store'})).text()); if(!isNaN(cm)) dist=cm/100; }catch(_){}
   }else{
-    // Fallback without sensor: a large object filling the centre is treated as a wall (rough).
     const big=objs.find(o=>o.cx>0.25 && o.cx<0.75 && o.bw/o.w>0.6 && o.bh/o.h>0.4);
     if(big) dist=big.dist;
+    if(dist===null && now-lastWallCheck>=600){
+      lastWallCheck=now;
+      const wd=estimateWall(src);
+      if(wd!==null) dist=wd;
+    }
   }
   const limit=(+$('wall').value)/100;
   if(dist!==null && dist<limit){
@@ -254,7 +277,7 @@ function describeScene(){
   say('Samne: ' + lastObjs.slice(0,5).map(o=>`${o.label||o.name}, ${o.dist} meter door, ${o.state}`).join('. '));
 }
 
-/* ---------- Photo identification (currency / products / objects) ---------- */
+/* ---------- Photo identification ---------- */
 async function identify(cat){
   if(!running) return say('Pehle start karo, phir dobara bolo.');
   const src=currentSource();
@@ -267,7 +290,7 @@ async function identify(cat){
                                              : (r.category==='products'||r.category==='objects'));
   let best=null, bs=-1;
   for(const r of pool){ const s=dot(q,r.vec); if(s>bs){ bs=s; best=r; } }
-  const thr=0.5+(+$('conf').value)/200;   // calibration 0-100 maps to match threshold 0.5-1.0
+  const thr=0.5+(+$('conf').value)/200;
   if(best && bs>=thr) return say(describeItem(best));
   const top=await mnet.classify(grab,1);
   say(`Pakka pehchan nahi hui. Ye shayad ${top[0]?.className||'kuch unknown'} hai. Dataset mein photo add karo.`);
