@@ -1,0 +1,18 @@
+name: Build dataset manifest
+on:
+  push:
+    paths: ["dataset/**"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python build_manifest.py
+      - run: |
+          git config user.name "jarvis-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add dataset/manifest.json
+          git commit -m "Update manifest" || echo "No changes"
+          git push
