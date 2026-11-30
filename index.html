@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JARVIS</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="clay-card header">
+  <h1>JARVIS</h1>
+  <span id="status" class="status">Ready</span>
+</header>
+
+<main>
+  <section class="clay-card">
+    <div class="video-wrap">
+      <video id="video" autoplay playsinline muted></video>
+      <img id="espFeed" crossorigin="anonymous" alt="ESP32 camera feed" hidden>
+      <canvas id="overlay"></canvas>
+    </div>
+  </section>
+
+  <section class="clay-card">
+    <div id="chat" class="chat" aria-live="polite"></div>
+    <form id="chatForm" class="chat-form">
+      <input id="chatInput" type="text" placeholder="Type karo ya mic dabao" autocomplete="off">
+      <button type="button" id="micBtn" class="clay-btn small" aria-label="Microphone">🎤</button>
+      <button type="submit" class="clay-btn small">Send</button>
+    </form>
+  </section>
+
+  <button id="startBtn" class="clay-btn big">▶ Start</button>
+
+  <section class="clay-card calib">
+    <h2>Calibration</h2>
+
+    <label>Detection confidence <output id="confOut">50</output>/100
+      <input type="range" id="conf" min="0" max="100" value="50">
+      <div class="scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+    </label>
+
+    <label>Speech speed <output id="rateOut">92</output>%
+      <input type="range" id="rate" min="50" max="150" value="92">
+    </label>
+
+    <label>Voice
+      <select id="voiceLang">
+        <option value="en-IN">English (India) – Hinglish</option>
+        <option value="hi-IN">Hindi</option>
+      </select>
+    </label>
+
+    <label>Wall alert distance <output id="wallOut">1.25</output> m
+      <input type="range" id="wall" min="50" max="300" value="125">
+    </label>
+
+    <label>ESP32 distance sensor URL (optional)
+      <input id="sensorUrl" placeholder="http://192.168.1.50/distance">
+    </label>
+
+    <label>ESP32-CAM stream URL (optional)
+      <input id="streamUrl" placeholder="http://192.168.1.50:81/stream">
+    </label>
+
+    <h3>Contacts</h3>
+    <form id="contactForm">
+      <input id="cName" placeholder="Name e.g. aryan">
+      <input id="cNum" placeholder="+91XXXXXXXXXX">
+      <button class="clay-btn small">Save</button>
+    </form>
+    <ul id="contacts"></ul>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
